@@ -12,7 +12,7 @@ const E = ctx.Illusions;
 const at = (id, o = {}) => ({ ...E.defaults(E.byId[id]), ...o });
 const s = (id, o) => E.score(E.byId[id], at(id, o));
 
-test('covers all four mechanism groups the POC promised', () => {
+test('covers all five mechanism groups the POC promised', () => {
   const fams = new Set(E.ILLUSIONS.map((d) => d.family));
   for (const f of ['Lightness', 'Geometric', 'Motion', 'Grid', 'Afterimage']) assert.ok(fams.has(f), f);
   assert.ok(E.ILLUSIONS.length >= 10);
@@ -34,6 +34,14 @@ test('every illusion renders an SVG at defaults and at random settings, with and
     }
     assert.notEqual(E.render(ill, E.defaults(ill), true), E.render(ill, E.defaults(ill), false), `${ill.id} reveal changes nothing`);
   }
+});
+
+test('two Cornsweet renders on one page never share gradient ids', () => {
+  const ids = (x) => [...x.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  const a = ids(E.render(E.byId.cornsweet, E.defaults(E.byId.cornsweet)));
+  const b = ids(E.render(E.byId.cornsweet, E.defaults(E.byId.cornsweet)));
+  assert.equal(a.length, 2);
+  assert.ok(a.every((i) => !b.includes(i)));
 });
 
 test('defaults sit inside each parameter range', () => {
