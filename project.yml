@@ -1,8 +1,8 @@
 # Read nightly by leftbrain847/index. /new-project fills this in; edit any time.
-theme: ""             # one of the index's config.themes
-tags: []              # from the index's config.tags; new tags lowercase_with_underscores
-what: ""              # one line on what this is
-next: ""              # the next step
+theme: learning       # one of the index's config.themes
+tags: [generative, visualization]              # from the index's config.tags; new tags lowercase_with_underscores
+what: "Optical illusions generated from their mechanisms, scored by a heuristic strength model, with a finder that searches for the strongest settings"              # one line on what this is
+next: "Image analyzer: flag likely-illusion regions in an uploaded picture"              # the next step
 active: false         # true pulls this repo's tasks into J's queue
-public: false         # informational; each sprint day's snapshot decides publishing
+public: true          # informational; each sprint day's snapshot decides publishing
 settings_done: false  # J sets the repo settings listed in CLAUDE.md, then this flips to true

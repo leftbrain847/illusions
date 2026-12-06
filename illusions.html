@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Illusion Finder</title>
+<style>
+  :root { --bg:#111317; --panel:#1b1e24; --ink:#e8eaee; --dim:#9aa1ad; --accent:#7cc4ff; --line:#2c313a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:0; color:var(--dim); }
+  main { display:grid; grid-template-columns:260px 1fr; min-height:calc(100vh - 56px); }
+  nav { border-right:1px solid var(--line); padding:12px; overflow:auto; }
+  nav h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:14px 0 6px; }
+  nav button.item { display:block; width:100%; text-align:left; background:none; border:0; color:var(--ink); padding:8px 10px; border-radius:6px; cursor:pointer; font:inherit; min-height:40px; }
+  nav button.item:hover { background:var(--panel); }
+  nav button.item[aria-current="true"] { background:#243041; color:var(--accent); }
+  section#stage { padding:16px; display:flex; flex-direction:column; gap:14px; min-width:0; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+  #canvas { flex:1 1 480px; min-width:0; background:#000; border-radius:8px; overflow:hidden; }
+  #canvas svg { display:block; width:100%; height:auto; }
+  .side { flex:0 1 300px; min-width:240px; background:var(--panel); border-radius:8px; padding:14px; }
+  .side h3 { margin:0 0 4px; font-size:18px; }
+  .fam { color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .why { color:var(--dim); margin:8px 0 12px; }
+  label.p { display:block; margin:10px 0 2px; font-size:13px; }
+  label.p span { float:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; min-height:28px; }
+  .meter { height:10px; background:#2a2f38; border-radius:5px; overflow:hidden; margin:6px 0 2px; }
+  .meter i { display:block; height:100%; background:linear-gradient(90deg,#5b8cff,#7cffc4); }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  button.b { background:#2a3240; color:var(--ink); border:1px solid #3a4457; border-radius:6px; padding:9px 12px; font:inherit; cursor:pointer; min-height:40px; }
+  button.b:hover { border-color:var(--accent); }
+  button.b.on { background:#2d4a66; border-color:var(--accent); }
+  .small { font-size:12px; color:var(--dim); }
+  #gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; }
+  #gallery button { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px; color:var(--ink); cursor:pointer; font:inherit; text-align:left; }
+  #gallery button:hover { border-color:var(--accent); }
+  #gallery svg { width:100%; height:auto; display:block; border-radius:4px; }
+  .present #canvas { position:fixed; inset:0; z-index:10; border-radius:0; display:flex; align-items:center; justify-content:center; }
+  .present #canvas svg { max-height:100vh; width:auto; max-width:100vw; }
+  #cap { display:none; }
+  .present #cap { display:block; position:fixed; left:0; right:0; bottom:0; z-index:11; padding:14px 20px; background:rgba(0,0,0,.7); color:#fff; text-align:center; }
+  details { background:var(--panel); border-radius:8px; padding:10px 14px; }
+  summary { cursor:pointer; }
+  @media (max-width: 820px) {
+    main { grid-template-columns:1fr; }
+    nav { display:flex; gap:6px; overflow-x:auto; border-right:0; border-bottom:1px solid var(--line); padding:8px; }
+    nav h2 { display:none; }
+    .side { flex:1 1 100%; }
+    nav button.item { width:auto; white-space:nowrap; flex:0 0 auto; background:var(--panel); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Illusion Finder</h1>
+  <p>Optical illusions built from the mechanism behind them, scored, and searched for the strongest version.</p>
+</header>
+<main>
+  <nav id="nav" aria-label="Illusions"></nav>
+  <section id="stage">
+    <div class="row">
+      <div id="canvas"></div>
+      <div class="side">
+        <div class="fam" id="fam"></div>
+        <h3 id="name"></h3>
+        <div class="why" id="why"></div>
+        <div class="small">Predicted strength (heuristic model)</div>
+        <div class="meter"><i id="meter" style="width:0"></i></div>
+        <div class="small" id="score"></div>
+        <div id="params"></div>
+        <div class="btns">
+          <button class="b" id="find" title="Search this illusion's settings for the highest predicted strength">Find strongest</button>
+          <button class="b" id="reveal" aria-pressed="false" title="Show what is really there">Reveal</button>
+          <button class="b" id="reset">Reset</button>
+          <button class="b" id="present">Present</button>
+        </div>
+        <div class="small" id="hint"></div>
+        <p class="small">Present: arrow keys for next or previous, Space to reveal, Esc or tap to exit.</p>
+      </div>
+    </div>
+    <div>
+      <div class="row" style="align-items:center;justify-content:space-between">
+        <h2 style="margin:0;font-size:16px">Discover: likely illusions across all mechanisms</h2>
+        <button class="b" id="discover">Generate new candidates</button>
+      </div>
+      <p class="small">Samples random settings for every mechanism, keeps those the model predicts will work, and ranks them. Tap one to open it.</p>
+      <div id="gallery"></div>
+    </div>
+    <details>
+      <summary>How the scores work</summary>
+      <p class="small">Each score is a hand-built heuristic from parameter trends reported in the illusion literature, not a fitted model or a measurement of your perception. Trends used: café wall is strongest when the mortar's luminance is between the tiles' and the mortar is thin (Gregory &amp; Heard, 1979), and it vanishes for an aligned checkerboard (the half-tile peak is an assumption). Zöllner tilt peaks around 10–30° between the hatches and the line. Müller-Lyer grows with longer fins (about a third of the shaft) and sharper fin angles. Scintillating grid needs bright discs about 1.4× the bar width (Schrauf et al., 1997). Peripheral drift needs an asymmetric luminance sequence (black, dark grey, white, light grey). Lightness, Hermann and Ebbinghaus scores grow with contrast and inducer size; their exact peaks are guesses.</p>
+    </details>
+  </section>
+</main>
+<div id="cap"></div>
+
+<script id="engine">
+// Illusion engine: pure functions, no DOM. Tests load this block in Node.
+(function (root) {
+  'use strict';
+  const W = 600, H = 400;
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const bump = (x, peak, width) => Math.exp(-(((x - peak) / width) ** 2));
+  const gray = (l) => { const v = Math.round(clamp(l) * 255).toString(16).padStart(2, '0'); return `#${v}${v}${v}`; };
+  const n = (x) => Math.round(x * 100) / 100;
+  const rect = (x, y, w, h, fill, extra = '') => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${fill}"${extra}/>`;
+  const line = (x1, y1, x2, y2, stroke, sw) => `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${stroke}" stroke-width="${n(sw)}" stroke-linecap="round"/>`;
+  const circle = (cx, cy, r, fill) => `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${fill}"/>`;
+  const svg = (body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
+
+  // Seeded RNG so a search is repeatable.
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  let uid = 0;
+  const P = (key, label, min, max, step, def) => ({ key, label, min, max, step, def });
+
+  const ILLUSIONS = [
+    {
+      id: 'simcontrast', name: 'Simultaneous contrast', family: 'Lightness',
+      why: 'Both squares are the same grey. Your visual system judges lightness relative to the surround, so the square on dark looks lighter.',
+      params: [P('dark', 'Dark surround', 0, 0.5, 0.01, 0.1), P('light', 'Light surround', 0.5, 1, 0.01, 0.9), P('patch', 'Square grey', 0.2, 0.8, 0.01, 0.5), P('size', 'Square size', 0.1, 0.6, 0.01, 0.3)],
+      strength: (p) => (p.light - p.dark) * bump(p.patch, (p.light + p.dark) / 2, 0.25) * (1 - 0.5 * p.size),
+      render(p, reveal) {
+        const s = p.size * H, y = (H - s) / 2;
+        let b = rect(0, 0, W / 2, H, gray(p.dark)) + rect(W / 2, 0, W / 2, H, gray(p.light));
+        b += rect(W / 4 - s / 2, y, s, s, gray(p.patch)) + rect(3 * W / 4 - s / 2, y, s, s, gray(p.patch));
+        if (reveal) b += rect(W / 4, H / 2 - 12, W / 2, 24, gray(p.patch));
+        return svg(b);
+      },
+    },
+    {
+      id: 'whites', name: "White's illusion", family: 'Lightness',
+      why: 'The grey bars on the left and right are identical. Grey on black stripes and grey on white stripes look different; with fine stripes the effect beats plain surround contrast.',
+      params: [P('stripes', 'Stripe pairs', 6, 40, 1, 16), P('contrast', 'Stripe contrast', 0.3, 1, 0.01, 1), P('patch', 'Bar grey', 0.2, 0.8, 0.01, 0.5), P('height', 'Bar height', 0.1, 0.5, 0.01, 0.3)],
+      strength: (p) => p.contrast * bump(p.patch, 0.5, 0.25) * (0.35 + 0.65 * clamp((p.stripes - 6) / 24)) * (0.8 + 0.2 * bump(p.height, 0.3, 0.2)),
+      render(p, reveal) {
+        const k = Math.round(p.stripes) * 2, sw = W / k, lo = 0.5 - p.contrast / 2, hi = 0.5 + p.contrast / 2;
+        const h = p.height * H, y = (H - h) / 2;
+        let b = rect(0, 0, W, H, reveal ? gray(0.5) : gray(hi));
+        for (let i = 0; i < k; i++) {
+          const dark = i % 2 === 0;
+          if (!reveal && dark) b += rect(i * sw, 0, sw, H, gray(lo));
+          const left = i < k / 2;
+          if ((left && dark) || (!left && !dark)) b += rect(i * sw, y, sw, h, gray(p.patch));
+        }
+        return svg(b);
+      },
+    },
+    {
+      id: 'cornsweet', name: 'Cornsweet edge', family: 'Lightness',
+      why: 'Both halves are the same grey away from the middle. Only a thin ramp at the edge differs, and your visual system spreads that edge across each whole half.',
+      params: [P('base', 'Base grey', 0.3, 0.7, 0.01, 0.5), P('edge', 'Edge strength', 0, 0.35, 0.01, 0.2), P('ramp', 'Ramp width', 0.02, 0.4, 0.01, 0.12)],
+      strength: (p) => clamp(p.edge / 0.3) * (0.5 + 0.5 * bump(p.ramp, 0.12, 0.12)),
+      render(p, reveal) {
+        const r = p.ramp * W / 2, cx = W / 2, id = `cs${++uid}`; // unique ids: several of these can share a page
+        const defs = `<linearGradient id="${id}l" x1="0" x2="1"><stop offset="0" stop-color="${gray(p.base)}"/><stop offset="1" stop-color="${gray(p.base + p.edge)}"/></linearGradient>` +
+          `<linearGradient id="${id}r" x1="0" x2="1"><stop offset="0" stop-color="${gray(p.base - p.edge)}"/><stop offset="1" stop-color="${gray(p.base)}"/></linearGradient>`;
+        let b = rect(0, 0, W, H, gray(p.base)) + rect(cx - r, 0, r, H, `url(#${id}l)`) + rect(cx, 0, r, H, `url(#${id}r)`);
+        if (reveal) b += rect(cx - r - 4, 0, 2 * r + 8, H, '#000');
+        return svg(b, defs);
+      },
+    },
+    {
+      id: 'cafewall', name: 'Café wall', family: 'Geometric',
+      why: 'The mortar lines are perfectly straight and parallel. Offset tiles separated by thin mid-grey mortar make the lines look wedge-shaped and tilted.',
+      params: [P('rows', 'Rows', 4, 12, 1, 8), P('offset', 'Row offset (tiles)', 0, 1, 0.01, 0.5), P('mortar', 'Mortar grey', 0, 1, 0.01, 0.5), P('thick', 'Mortar thickness', 0.01, 0.3, 0.01, 0.06)],
+      strength: (p) => Math.sin(Math.PI * p.offset) ** 2 * bump(p.mortar, 0.5, 0.3) * clamp(1 - (p.thick - 0.03) / 0.22),
+      render(p, reveal) {
+        const rows = Math.round(p.rows), rh = H / rows, tw = rh, m = Math.max(1, p.thick * rh);
+        let b = rect(0, 0, W, H, '#fff');
+        for (let r = 0; r < rows; r++) {
+          const shift = [0, 1, 2, 1][r % 4] * p.offset * tw; // classic zig-zag: rows step over, then back
+          for (let x = -2 * tw + shift; x < W + tw; x += 2 * tw) b += rect(x, r * rh, tw, rh, '#000');
+        }
+        for (let r = 1; r < rows; r++) b += rect(0, r * rh - m / 2, W, m, reveal ? '#e23' : gray(p.mortar));
+        return svg(b);
+      },
+    },
+    {
+      id: 'zollner', name: 'Zöllner lines', family: 'Geometric',
+      why: 'The long lines are parallel. Short hatches crossing them at a sharp angle make your visual system overestimate that angle, so each line seems to tilt the other way.',
+      params: [P('angle', 'Hatch angle (°)', 5, 85, 1, 25), P('lines', 'Long lines', 3, 9, 1, 6), P('density', 'Hatch density', 4, 24, 1, 14), P('len', 'Hatch length', 0.2, 1, 0.01, 0.6)],
+      strength: (p) => bump(p.angle, 20, 18) * (0.4 + 0.6 * clamp((p.density - 4) / 12)) * (0.5 + 0.5 * clamp(p.len / 0.6)),
+      render(p, reveal) {
+        const k = Math.round(p.lines), gap = W / (k + 1), hl = p.len * gap * 0.9, a = p.angle * Math.PI / 180;
+        let b = rect(0, 0, W, H, '#fff');
+        for (let i = 1; i <= k; i++) {
+          const x = i * gap, dir = i % 2 ? 1 : -1;
+          b += line(x, 10, x, H - 10, '#000', 4);
+          if (reveal) continue;
+          const d = Math.round(p.density);
+          for (let j = 0; j < d; j++) {
+            const y = 20 + (j + 0.5) * (H - 40) / d, dx = Math.sin(a) * hl / 2 * dir, dy = Math.cos(a) * hl / 2;
+            b += line(x - dx, y - dy, x + dx, y + dy, '#000', 2.5);
+          }
+        }
+        return svg(b);
+      },
+    },
+    {
+      id: 'mullerlyer', name: 'Müller-Lyer', family: 'Geometric',
+      why: 'Both shafts are the same length. Outward fins make the top shaft look longer, inward arrowheads make the bottom one look shorter.',
+      params: [P('fin', 'Fin length (× shaft)', 0.05, 0.6, 0.01, 0.3), P('angle', 'Fin angle (°)', 15, 85, 1, 40), P('shaft', 'Shaft length', 0.3, 0.6, 0.01, 0.45)],
+      strength: (p) => bump(p.fin, 0.33, 0.25) * (1 - 0.7 * (p.angle - 15) / 70),
+      render(p, reveal) {
+        const L = p.shaft * W, x0 = (W - L) / 2, x1 = x0 + L, f = p.fin * L, a = p.angle * Math.PI / 180;
+        const fx = Math.cos(a) * f, fy = Math.sin(a) * f;
+        let b = rect(0, 0, W, H, '#fff');
+        const fig = (y, out) => {
+          let s = line(x0, y, x1, y, '#000', 4);
+          if (reveal) return s;
+          const sx = out ? -1 : 1;
+          for (const [x, side] of [[x0, sx], [x1, -sx]]) { s += line(x, y, x + side * fx, y - fy, '#000', 4) + line(x, y, x + side * fx, y + fy, '#000', 4); }
+          return s;
+        };
+        b += fig(H * 0.3, true) + fig(H * 0.7, false);
+        if (reveal) b += line(x0, 20, x0, H - 20, '#e23', 1.5) + line(x1, 20, x1, H - 20, '#e23', 1.5);
+        return svg(b);
+      },
+    },
+    {
+      id: 'ebbinghaus', name: 'Ebbinghaus circles', family: 'Geometric',
+      why: 'The two orange centre circles are the same size. Surrounded by big circles one looks smaller; surrounded by small ones the other looks bigger.',
+      params: [P('center', 'Centre size', 18, 36, 1, 26), P('big', 'Big surround size', 30, 55, 1, 48), P('small', 'Small surround size', 6, 20, 1, 11), P('gap', 'Surround gap', 0, 30, 1, 10)],
+      strength: (p) => clamp((p.big / p.small - 1) / 7) * (0.5 + 0.5 * bump(p.gap, 8, 20)),
+      render(p, reveal) {
+        let b = rect(0, 0, W, H, '#fff');
+        const fig = (cx, r) => {
+          let s = circle(cx, H / 2, p.center, '#f08a24');
+          if (reveal) return s;
+          const d = p.center + p.gap + r, cnt = Math.max(4, Math.min(10, Math.floor(Math.PI * d / (r * 1.1))));
+          for (let i = 0; i < cnt; i++) { const t = (i / cnt) * 2 * Math.PI; s += circle(cx + d * Math.cos(t), H / 2 + d * Math.sin(t), r, '#6a7d99'); }
+          return s;
+        };
+        b += fig(W * 0.3, p.big) + fig(W * 0.77, p.small);
+        return svg(b);
+      },
+    },
+    {
+      id: 'drift', name: 'Peripheral drift', family: 'Motion',
+      why: 'Nothing moves. A repeating black, dark grey, white, light grey sequence seems to drift when seen out of the corner of your eye, especially after a blink or eye movement.',
+      params: [P('segments', 'Segments per ring', 8, 40, 4, 24), P('rings', 'Rings', 2, 6, 1, 4), P('contrast', 'Contrast', 0.2, 1, 0.01, 1), P('asym', 'Sequence asymmetry', 0, 1, 0.01, 1)],
+      strength: (p) => p.asym * p.contrast * (0.4 + 0.6 * clamp((p.segments - 8) / 20)),
+      render(p, reveal) {
+        // asym=1: black, dark grey, white, light grey (asymmetric); asym=0: black, mid, white, mid (symmetric).
+        const c = p.contrast, lo = 0.5 - c / 2, hi = 0.5 + c / 2;
+        const dg = 0.5 - p.asym * 0.25 * c, lg = 0.5 + p.asym * 0.25 * c;
+        const seq = reveal ? [lo, 0.5, hi, 0.5] : [lo, dg, hi, lg];
+        const k = Math.round(p.segments / 4) * 4, R = Math.round(p.rings), cx = W / 2, cy = H / 2, rmax = H / 2 - 6;
+        let b = rect(0, 0, W, H, gray(0.5));
+        for (let ring = R; ring >= 1; ring--) {
+          const r1 = rmax * ring / R, r0 = rmax * (ring - 1) / R, flip = ring % 2 ? 1 : -1;
+          for (let i = 0; i < k; i++) {
+            const t0 = (i / k) * 2 * Math.PI, t1 = ((i + 1) / k) * 2 * Math.PI;
+            const pt = (r, t) => `${n(cx + r * Math.cos(t))},${n(cy + r * Math.sin(t))}`;
+            const col = seq[(flip > 0 ? i : k - 1 - i) % 4];
+            b += `<path d="M${pt(r0, t0)}L${pt(r1, t0)}A${n(r1)},${n(r1)} 0 0 1 ${pt(r1, t1)}L${pt(r0, t1)}A${n(r0)},${n(r0)} 0 0 0 ${pt(r0, t0)}Z" fill="${gray(col)}"/>`;
+          }
+        }
+        return svg(b);
+      },
+    },
+    {
+      id: 'hermann', name: 'Hermann grid', family: 'Grid',
+      why: 'The white streets are uniform, yet faint grey smudges appear at the crossings you are not looking straight at.',
+      params: [P('cells', 'Squares per row', 4, 12, 1, 7), P('street', 'Street width (× square)', 0.05, 0.8, 0.01, 0.22), P('contrast', 'Contrast', 0.3, 1, 0.01, 1)],
+      strength: (p) => p.contrast * bump(p.street, 0.2, 0.18),
+      render(p, reveal) {
+        const k = Math.round(p.cells), cell = W / (k + (k + 1) * p.street), st = cell * p.street;
+        const lo = 0.5 - p.contrast / 2, hi = 0.5 + p.contrast / 2;
+        let b = rect(0, 0, W, H, gray(hi));
+        for (let i = 0; i < k; i++) for (let j = 0; j * (cell + st) + st < H; j++) b += rect(st + i * (cell + st), st + j * (cell + st), cell, cell, gray(lo));
+        if (reveal) for (let i = 0; i <= k; i++) b += rect(i * (cell + st), 0, st, H, gray(hi));
+        return svg(b);
+      },
+    },
+    {
+      id: 'scintillating', name: 'Scintillating grid', family: 'Grid',
+      why: 'Every disc is white, but dark dots flash in the ones you are not fixating. It needs bright discs a little wider than the grey bars.',
+      params: [P('cells', 'Squares per row', 5, 14, 1, 9), P('bar', 'Bar width (× square)', 0.05, 0.4, 0.01, 0.16), P('disc', 'Disc / bar ratio', 0.6, 3, 0.01, 1.4), P('barGray', 'Bar grey', 0.2, 0.8, 0.01, 0.45)],
+      strength: (p) => bump(p.disc, 1.4, 0.45) * bump(p.bar, 0.15, 0.12) * clamp((1 - p.barGray) / 0.5),
+      render(p, reveal) {
+        const k = Math.round(p.cells), cell = W / (k + (k + 1) * p.bar), bw = cell * p.bar;
+        let b = rect(0, 0, W, H, '#000');
+        for (let i = 0; i <= k; i++) b += rect(i * (cell + bw), 0, bw, H, gray(p.barGray));
+        for (let j = 0; j * (cell + bw) < H; j++) b += rect(0, j * (cell + bw), W, bw, gray(p.barGray));
+        if (!reveal) for (let i = 0; i <= k; i++) for (let j = 0; j * (cell + bw) < H; j++) b += circle(i * (cell + bw) + bw / 2, j * (cell + bw) + bw / 2, p.disc * bw / 2, '#fff');
+        return svg(b);
+      },
+    },
+    {
+      id: 'afterimage', name: 'Colour afterimage', family: 'Afterimage',
+      why: 'Stare at the dot. In Present mode the colours switch to grey after the countdown and you see the opposite colours. Colour-sensitive cells adapt, and the grey looks tinted the other way.',
+      params: [P('sat', 'Saturation', 0.2, 1, 0.01, 0.9), P('hue', 'Hue', 0, 360, 1, 200), P('bands', 'Bands', 2, 8, 1, 3), P('stare', 'Stare time (s)', 5, 40, 1, 20)],
+      strength: (p) => p.sat * clamp(p.stare / 25) * (0.7 + 0.3 * bump(p.bands, 3, 3)),
+      render(p, reveal) {
+        const k = Math.round(p.bands), bh = H / k;
+        let b = '';
+        for (let i = 0; i < k; i++) {
+          const h = (p.hue + (i % 2 ? 180 : 0)) % 360;
+          b += rect(0, i * bh, W, bh, reveal ? gray(0.55) : `hsl(${Math.round(h)} ${Math.round(p.sat * 100)}% 50%)`);
+        }
+        b += circle(W / 2, H / 2, 5, '#000');
+        return svg(b);
+      },
+    },
+  ];
+
+  const byId = Object.fromEntries(ILLUSIONS.map((d) => [d.id, d]));
+  const defaults = (ill) => Object.fromEntries(ill.params.map((q) => [q.key, q.def]));
+  const snap = (q, v) => { const s = Math.round((clamp(v, q.min, q.max) - q.min) / q.step) * q.step + q.min; return Math.round(clamp(s, q.min, q.max) * 1e6) / 1e6; };
+  const score = (ill, p) => clamp(ill.strength(p));
+  const randomParams = (ill, rand) => Object.fromEntries(ill.params.map((q) => [q.key, snap(q, q.min + rand() * (q.max - q.min))]));
+
+  // Finder: random search, then hill-climb from the best point. Seeded, so the same seed gives the same answer.
+  function find(ill, { seed = 1, samples = 300, steps = 200, start } = {}) {
+    const rand = rng(seed);
+    let best = start ? { ...start } : defaults(ill), bestS = score(ill, best);
+    for (let i = 0; i < samples; i++) { const c = randomParams(ill, rand), s = score(ill, c); if (s > bestS) { best = c; bestS = s; } }
+    for (let i = 0; i < steps; i++) {
+      const q = ill.params[Math.floor(rand() * ill.params.length)], scale = (q.max - q.min) * 0.1 * (1 - i / steps);
+      const c = { ...best, [q.key]: snap(q, best[q.key] + (rand() * 2 - 1) * scale) }, s = score(ill, c);
+      if (s > bestS) { best = c; bestS = s; }
+    }
+    return { params: best, strength: bestS };
+  }
+
+  // Discover: candidates across every mechanism that the model predicts will work, strongest first.
+  function discover({ seed = 1, perIllusion = 40, keep = 12, minStrength = 0.5 } = {}) {
+    const rand = rng(seed), out = [];
+    for (const ill of ILLUSIONS) {
+      const found = [];
+      for (let i = 0; i < perIllusion; i++) { const p = randomParams(ill, rand), s = score(ill, p); if (s >= minStrength) found.push({ id: ill.id, params: p, strength: s }); }
+      found.sort((a, b) => b.strength - a.strength);
+      out.push(...found.slice(0, 2));
+    }
+    return out.sort((a, b) => b.strength - a.strength).slice(0, keep);
+  }
+
+  const render = (ill, p, reveal = false) => ill.render(p, reveal);
+  root.Illusions = { ILLUSIONS, byId, defaults, score, find, discover, render, rng, W, H };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script>
+(function () {
+  'use strict';
+  const E = window.Illusions, $ = (id) => document.getElementById(id);
+  const state = { ill: E.ILLUSIONS[0], p: E.defaults(E.ILLUSIONS[0]), reveal: false, seed: 1 };
+  let timer = null;
+
+  function nav() {
+    const fams = [...new Set(E.ILLUSIONS.map((d) => d.family))];
+    $('nav').innerHTML = fams.map((f) => `<h2>${f}</h2>` + E.ILLUSIONS.filter((d) => d.family === f)
+      .map((d) => `<button class="item" data-id="${d.id}">${d.name}</button>`).join('')).join('');
+    $('nav').onclick = (e) => { const b = e.target.closest('button.item'); if (b) open(b.dataset.id); };
+  }
+
+  function draw() {
+    const { ill, p } = state, s = E.score(ill, p);
+    $('canvas').innerHTML = E.render(ill, p, state.reveal);
+    $('meter').style.width = `${Math.round(s * 100)}%`;
+    $('score').textContent = `${Math.round(s * 100)} / 100`;
+    $('reveal').classList.toggle('on', state.reveal);
+    $('reveal').setAttribute('aria-pressed', String(state.reveal));
+    $('cap').textContent = `${ill.name}: ${ill.why}`;
+  }
+
+  function panel() {
+    const { ill } = state;
+    $('fam').textContent = ill.family;
+    $('name').textContent = ill.name;
+    $('why').textContent = ill.why;
+    $('hint').textContent = '';
+    $('params').innerHTML = ill.params.map((q) => `<label class="p">${q.label}<span id="v-${q.key}"></span>
+      <input type="range" data-k="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${state.p[q.key]}"></label>`).join('');
+    $('params').oninput = (e) => { const k = e.target.dataset.k; if (!k) return; state.p[k] = Number(e.target.value); sync(); draw(); };
+    sync();
+    document.querySelectorAll('nav button.item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === ill.id)));
+  }
+
+  function sync() {
+    for (const q of state.ill.params) {
+      $(`v-${q.key}`).textContent = String(Math.round(state.p[q.key] * 100) / 100);
+      document.querySelector(`input[data-k="${q.key}"]`).value = state.p[q.key];
+    }
+  }
+
+  function open(id, params) {
+    state.ill = E.byId[id];
+    state.p = params ? { ...params } : E.defaults(state.ill);
+    state.reveal = false;
+    panel(); draw();
+  }
+
+  function gallery() {
+    const items = E.discover({ seed: state.seed });
+    $('gallery').innerHTML = items.map((c, i) => `<button data-i="${i}" aria-label="${E.byId[c.id].name}">${E.render(E.byId[c.id], c.params)}
+      <div>${E.byId[c.id].name}</div><div class="small">strength ${Math.round(c.strength * 100)}</div></button>`).join('');
+    $('gallery').onclick = (e) => { const b = e.target.closest('button[data-i]'); if (!b) return; const c = items[Number(b.dataset.i)]; open(c.id, c.params); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  }
+
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function present(on) {
+    document.body.classList.toggle('present', on);
+    stopTimer();
+    state.reveal = false; draw();
+    if (on && state.ill.id === 'afterimage') {
+      let left = Math.round(state.p.stare);
+      $('cap').textContent = `Stare at the dot: ${left}s`;
+      timer = setInterval(() => {
+        left--;
+        if (left > 0) { $('cap').textContent = `Stare at the dot: ${left}s`; return; }
+        stopTimer(); state.reveal = true; draw(); $('cap').textContent = 'Keep looking at the dot. The grey now looks tinted.';
+      }, 1000);
+    }
+  }
+
+  $('find').onclick = () => {
+    const before = E.score(state.ill, state.p);
+    const r = E.find(state.ill, { seed: state.seed++, start: state.p });
+    state.p = r.params; sync(); draw();
+    $('hint').textContent = r.strength > before + 1e-9 ? `Found ${Math.round(r.strength * 100)} (was ${Math.round(before * 100)}).` : 'Already at the strongest settings the search found.';
+  };
+  $('reveal').onclick = () => { state.reveal = !state.reveal; draw(); };
+  $('reset').onclick = () => open(state.ill.id);
+  $('present').onclick = () => present(true);
+  $('canvas').onclick = () => { if (document.body.classList.contains('present')) present(false); };
+  document.addEventListener('keydown', (e) => {
+    if (!document.body.classList.contains('present')) return;
+    if (e.key === 'Escape') present(false);
+    if (e.key === ' ') { e.preventDefault(); state.reveal = !state.reveal; draw(); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const i = E.ILLUSIONS.indexOf(state.ill), d = e.key === 'ArrowRight' ? 1 : -1;
+      open(E.ILLUSIONS[(i + d + E.ILLUSIONS.length) % E.ILLUSIONS.length].id); present(true);
+    }
+  });
+  $('discover').onclick = () => { state.seed = (state.seed * 7 + 13) % 100000; gallery(); };
+
+  nav(); open(state.ill.id); gallery();
+})();
+</script>
+</body>
+</html>
